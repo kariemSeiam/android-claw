@@ -1,0 +1,261 @@
+syntax = "proto3";
+
+package google.gca.aicode.v1beta;
+
+service PredictionService {
+  rpc GenerateContent(GenerateContentRequest) returns (GenerateContentResponse);
+  rpc StreamGenerateContent(GenerateContentRequest) returns (stream GenerateContentResponse);
+  rpc BidiGenerateContent(stream BidiGenerateContentClientMessage) returns (stream BidiGenerateContentServerMessage);
+  rpc FetchQuotaStatus(FetchQuotaStatusRequest) returns (FetchQuotaStatusResponse);
+}
+
+message GenerateContentRequest {
+  string model = 1;
+  repeated Content contents = 2;
+  Content system_instruction = 3;
+  repeated Tool tools = 4;
+  ToolConfig tool_config = 5;
+  map<string, string> labels = 6;
+  repeated SafetySetting safety_settings = 7;
+  GenerationConfig generation_config = 8;
+  string session_id = 9;
+  AiCodeConfig aicode = 1001;
+}
+
+message GenerateContentResponse {
+  repeated Candidate candidates = 1;
+  PromptFeedback prompt_feedback = 2;
+  UsageMetadata usage_metadata = 3;
+  string model_version = 4;
+  string response_id = 5;
+}
+
+message Content {
+  repeated Part parts = 1;
+  string role = 2;
+}
+
+message Part {
+  string text = 1;
+  Blob inline_data = 2;
+  Blob file_data = 3;
+  FunctionCall function_call = 4;
+  FunctionResponse function_response = 5;
+  ExecutableCode executable_code = 6;
+  CodeExecutionResult code_execution_result = 7;
+  VideoMetadata video_metadata = 8;
+  bool thought = 9;
+  bytes thought_signature = 10;
+}
+
+message Blob {
+  string mime_type = 1;
+  bytes data = 2;
+}
+
+message FunctionCall {
+  string name = 1;
+  string args = 2;
+  string id = 3;
+}
+
+message FunctionResponse {
+  string name = 1;
+  string response = 2;
+  string id = 3;
+  repeated Content parts = 4;
+}
+
+message ExecutableCode {
+  string language = 1;
+  string code = 2;
+}
+
+message CodeExecutionResult {
+  string outcome = 1;
+  string output = 2;
+}
+
+message VideoMetadata {
+  int64 start_offset = 1;
+  int64 end_offset = 2;
+}
+
+message GenerationConfig {
+  int32 candidate_count = 1;
+  repeated string stop_sequences = 2;
+  int32 max_output_tokens = 4;
+  float temperature = 5;
+  float top_p = 6;
+  int32 top_k = 7;
+  int32 seed = 8;
+  string response_mime_type = 9;
+  Schema response_schema = 10;
+  Schema response_json_schema = 11;
+  float presence_penalty = 12;
+  float frequency_penalty = 13;
+  ThinkingConfig thinking_config = 14;
+  bool response_logprobs = 15;
+  int32 logprobs = 16;
+  repeated string response_modalities = 17;
+  int32 media_resolution = 18;
+}
+
+message ThinkingConfig {
+  bool include_thoughts = 1;
+}
+
+message Schema {
+  int32 type = 1;
+  string format = 2;
+  string title = 3;
+  string description = 4;
+  bool nullable = 5;
+  repeated Schema items = 6;
+  map<string, Schema> properties = 7;
+  repeated string required = 8;
+}
+
+message SafetySetting {
+  int32 category = 1;
+  int32 threshold = 2;
+  int32 method = 3;
+}
+
+message Candidate {
+  int32 index = 1;
+  Content content = 2;
+  int32 finish_reason = 3;
+  repeated SafetyRating safety_ratings = 4;
+  CitationMetadata citation_metadata = 5;
+  string finish_message = 6;
+  GroundingMetadata grounding_metadata = 7;
+  float avg_logprobs = 8;
+  UrlContextMetadata url_context_metadata = 10;
+  AiCodeOutput aicode_output = 1001;
+}
+
+message UrlContextMetadata {
+  string url = 1;
+}
+
+message SafetyRating {
+  int32 category = 1;
+  int32 probability = 2;
+  bool blocked = 3;
+}
+
+message CitationMetadata {
+  repeated Citation citations = 1;
+}
+
+message Citation {
+  int32 start_index = 1;
+  int32 end_index = 2;
+  string uri = 3;
+  string title = 4;
+  string license = 5;
+  string publication_date = 6;
+}
+
+message GroundingMetadata {
+  repeated GroundingChunk grounding_chunks = 1;
+  repeated GroundingSupport grounding_supports = 2;
+  SearchEntryPoint search_entry_point = 3;
+  repeated string web_search_queries = 4;
+}
+
+message GroundingChunk {
+  Web web = 1;
+  message Web { string uri = 1; string title = 2; }
+}
+
+message GroundingSupport {
+  repeated int32 grounding_chunk_indices = 1;
+  float confidence_score = 2;
+  repeated int32 segment_indices = 3;
+  string text = 4;
+}
+
+message SearchEntryPoint {
+  string rendered_content = 1;
+  bytes sdk_blob = 2;
+}
+
+message PromptFeedback {
+  repeated SafetyRating safety_ratings = 1;
+  int32 block_reason = 2;
+  string block_reason_message = 3;
+}
+
+message UsageMetadata {
+  int32 prompt_token_count = 1;
+  int32 candidates_token_count = 2;
+  int32 total_token_count = 3;
+}
+
+message Tool {
+  repeated FunctionDeclaration function_declarations = 1;
+  GoogleSearch google_search = 7;
+}
+
+message FunctionDeclaration {
+  string name = 1;
+  string description = 2;
+  Schema parameters = 3;
+  bool optional = 4;
+  bool require_all = 5;
+}
+
+message GoogleSearch {}
+
+message ToolConfig {
+  FunctionCallingConfig function_calling_config = 1;
+}
+
+message FunctionCallingConfig {
+  int32 mode = 1;
+  repeated string allowed_function_names = 2;
+}
+
+message Model {
+  string model_id = 1;
+  string display_name = 2;
+  string description = 3;
+}
+
+message AiCodeConfig {
+  string experience = 1;
+  repeated CodeFile files = 3;
+  repeated AiCodeAdditionalContent additional_content = 4;
+}
+
+message CodeFile {
+  string file_path = 1;
+  string content = 2;
+}
+
+message AiCodeAdditionalContent {
+  string url = 1;
+  string content = 2;
+  string type = 3;
+}
+
+message AiCodeOutput {
+  repeated CodeEdit contents = 1;
+}
+
+message CodeEdit {
+  int32 start_line = 1;
+  int32 end_line = 2;
+  repeated string lines = 3;
+}
+
+message FetchQuotaStatusRequest {}
+message FetchQuotaStatusResponse {
+  repeated BucketInfo bucket_info = 1;
+  message BucketInfo { string tier = 1; int64 requests_remaining = 2; int64 input_tokens_remaining = 3; int64 output_tokens_remaining = 4; }
+}
+
+message BidiGenerateContentClientMessage {}
+message BidiGenerateContentServerMessage {}

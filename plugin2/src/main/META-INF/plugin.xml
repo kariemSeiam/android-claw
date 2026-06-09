@@ -1,0 +1,12 @@
+<idea-plugin>
+  <id>com.venom.claw-token-server</id>
+  <name>Claw Token Server</name>
+  <version>2.0.0</version>
+  <vendor>VENOM</vendor>
+  <description>Extracts 1P OAuth token for AICode gRPC and serves via HTTP on port 9999</description>
+  <depends>com.intellij.modules.platform</depends>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <postStartupActivity implementation="com.venom.claw.ClawPluginStartup"/>
+  </extensions>
+</idea-plugin>
