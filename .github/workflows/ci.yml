@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[mcp,dev]"
+
+      - name: Syntax check — server
+        run: python -c "import ast; ast.parse(open('mcp/server.py').read()); print('server.py OK')"
+
+      - name: Syntax check — src/claw
+        run: |
+          for f in src/claw/*.py; do
+            python -c "import ast; ast.parse(open('$f').read()); print('$f OK')"
+          done
+
+      - name: Import check
+        run: |
+          python -c "
+          import sys
+          sys.path.insert(0, 'src')
+          sys.path.insert(0, 'proto')
+          from claw.grpc_client import AICodeClient, GenerationResult
+          from claw.auth import AuthManager
+          r = GenerationResult(text='ok', grounding_sources=['test'])
+          assert r.grounding_sources == ['test']
+          print('imports OK')
+          "
+
+      - name: Server tool count
+        run: |
+          python -c "
+          import sys, importlib.util
+          sys.path.insert(0, 'src')
+          sys.path.insert(0, 'proto')
+          spec = importlib.util.spec_from_file_location('server', 'mcp/server.py')
+          mod = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(mod)
+          tools = [n for n in dir(mod) if n.startswith('claw_')]
+          print(f'{len(tools)} tools registered')
+          assert len(tools) >= 21, f'Expected >=21 tools, got {len(tools)}'
+          "

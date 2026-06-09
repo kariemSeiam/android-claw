@@ -1,0 +1,243 @@
+#!/bin/bash
+# =============================================================================
+# android-claw — VENOM∞ native Android agent claw
+# Full control over Android Studio's AI stack through AIDA/AICode gRPC
+# =============================================================================
+set -e
+
+CLAW_HOME="${CLAW_HOME:-/home/pigo/android-claw}"
+VENOM_HOME="${VENOM_HOME:-/home/pigo/.pi/agent}"
+ANDROID_HOME="${ANDROID_HOME:-/home/pigo/Android/Sdk}"
+
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
+
+usage() {
+    echo "android-claw — VENOM∞ Android Agent Claw"
+    echo ""
+    echo "Commands:"
+    echo "  scan          Scan Studio plugins for AI services"
+    echo "  endpoints     Show discovered gRPC endpoints"
+    echo "  skills        Manage Android skills"
+    echo "  skills list           List all available skills"
+    echo "  skills install <name> Install a skill to VENOM"
+    echo "  skills install --all  Install all skills"
+    echo "  studio        Launch Android Studio"
+    echo "  emulator      Manage AVDs"
+    echo "  emulator list         List emulators"
+    echo "  emulator create       Create new AVD"
+    echo "  auth          Check Google OAuth token status"
+    echo "  provider      Generate Pi provider config for AICode"
+    echo "  tunnel        Test gRPC connection to AICode/AIDA"
+    echo "  help          Show this help"
+}
+
+cmd="$1"; shift || { usage; exit 1; }
+
+case "$cmd" in
+    scan)
+        echo -e "${CYAN}=== Android Claw Recon ===${NC}"
+        echo "SDK:    $ANDROID_HOME"
+        echo "Studio: $(ls /home/pigo/apps/android-studio/ 2>/dev/null | head -1)"
+        echo "Plugins: $(ls /home/pigo/apps/android-studio/plugins/ 2>/dev/null | wc -l)"
+        echo "Gemini JARs: $(ls /home/pigo/apps/android-studio/plugins/gemini/lib/*.jar 2>/dev/null | wc -l)"
+        echo "ADB:    $(adb --version 2>/dev/null | head -1)"
+        echo "Java:   $(java -version 2>&1 | head -1)"
+        
+        echo -e "\n${YELLOW}=== gRPC Endpoints ===${NC}"
+        echo "  AICode PredictionService: aicode.googleapis.com:443"
+        echo "  AIDA AIService:           aida.googleapis.com:443"
+        echo "  CloudCode Private API:    https://cloudcode-pa.googleapis.com/"
+        echo ""
+        echo -e "${YELLOW}=== Services ===${NC}"
+        echo "  AIService:      CompleteCode, GenerateCode, DoConversation"
+        echo "  AidaRetrieval:  RetrieveFacts"
+        echo "  PredictionSvc:  GenerateContent, StreamGenerateContent, BidiGenerateContent"
+        echo "  TelemetrySvc:   SendTelemetry"
+        echo "  CloudCode API:  AgentPlugins.List/Get"
+        ;;
+    
+    endpoints)
+        echo -e "${CYAN}AICode PredictionService${NC}"
+        echo "  Target:  aicode.googleapis.com:443"
+        echo "  Proto:   com.google.gca.aicode.PredictionService"
+        echo "  Methods: GenerateContent, StreamGenerateContent, BidiGenerateContent, FetchQuotaStatus"
+        echo ""
+        echo -e "${CYAN}AIDA AIService${NC}"
+        echo "  Target:  aida.googleapis.com:443"
+        echo "  Proto:   com.google.labs.aida.proto.AIService"
+        echo "  Methods: CompleteCode, GenerateCode, DoConversation"
+        echo ""
+        echo -e "${CYAN}AIDA RetrievalService${NC}"
+        echo "  Target:  aida.googleapis.com:443"
+        echo "  Proto:   com.google.labs.aida.proto.AidaRetrievalService"
+        echo "  Methods: RetrieveFacts"
+        echo ""
+        echo -e "${CYAN}CloudCode Private API${NC}"
+        echo "  URL:     https://cloudcode-pa.googleapis.com/"
+        echo "  Auth:    Google OAuth (Bearer token)"
+        echo ""
+        echo -e "${CYAN}Direct Model Clients (in Studio plugin)${NC}"
+        echo "  OpenAI:    openai-java-client-okhttp-4.21.0.jar"
+        echo "  Anthropic: anthropic-java-client-okhttp-2.14.0.jar"
+        ;;
+    
+    skills)
+        subcmd="$1"; shift || { echo "Usage: skills list|install"; exit 1; }
+        case "$subcmd" in
+            list)
+                echo -e "${CYAN}Available Android Skills:${NC}"
+                find "$CLAW_HOME/skills/repo" -name "SKILL.md" | while read f; do
+                    dir=$(dirname "$f")
+                    name=$(basename "$dir")
+                    parent=$(basename "$(dirname "$dir")")
+                    desc=$(grep "^description:" "$f" 2>/dev/null | head -1 | sed 's/description: //')
+                    echo "  ${parent}/${name}"
+                    echo "    → $desc"
+                done
+                ;;
+            install)
+                skill="$1"
+                if [ "$skill" = "--all" ]; then
+                    echo -e "${GREEN}Installing all Android skills to VENOM...${NC}"
+                    find "$CLAW_HOME/skills/repo" -name "SKILL.md" | while read f; do
+                        dir=$(dirname "$f")
+                        name=$(basename "$dir")
+                        parent=$(basename "$(dirname "$dir")")
+                        target="$CLAW_HOME/skills/installed/${parent}-${name}"
+                        mkdir -p "$target"
+                        cp -r "$dir"/* "$target/"
+                        echo "  ✅ ${parent}/${name}"
+                    done
+                    echo -e "${GREEN}All skills installed to $CLAW_HOME/skills/installed/${NC}"
+                else
+                    src=$(find "$CLAW_HOME/skills/repo" -maxdepth 3 -name "SKILL.md" -path "*/$skill/*" | head -1)
+                    if [ -z "$src" ]; then
+                        echo -e "${RED}Skill '$skill' not found${NC}"
+                        echo "Available:"
+                        find "$CLAW_HOME/skills/repo" -name "SKILL.md" | while read f; do
+                            dir=$(dirname "$f"); echo "  $(basename $dir)"; done
+                        exit 1
+                    fi
+                    dir=$(dirname "$src")
+                    name=$(basename "$dir")
+                    target="$CLAW_HOME/skills/installed/$name"
+                    mkdir -p "$target"
+                    cp -r "$dir"/* "$target/"
+                    echo -e "${GREEN}✅ '$name' installed${NC}"
+                fi
+                ;;
+            *)
+                echo "Usage: skills list|install"
+                ;;
+        esac
+        ;;
+    
+    studio)
+        echo -e "${CYAN}Launching Android Studio...${NC}"
+        /home/pigo/apps/android-studio/bin/studio "$@"
+        ;;
+    
+    emulator)
+        subcmd="$1"; shift || { echo "Usage: emulator list|create|start"; exit 1; }
+        case "$subcmd" in
+            list)
+                echo -e "${CYAN}Available AVDs:${NC}"
+                ls /home/pigo/.android/avd/ 2>/dev/null | sed 's/.avd//' || echo "  No AVDs created yet"
+                echo -e "\n${YELLOW}System Images:${NC}"
+                ls "$ANDROID_HOME/system-images/" 2>/dev/null | head -5 || echo "  No system images installed"
+                ;;
+            create)
+                avd_name="${1:-venom_device}"
+                echo -e "${YELLOW}Creating AVD: $avd_name${NC}"
+                echo "  Use Android Studio AVD Manager for GUI creation"
+                echo "  Or: $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n $avd_name -k 'system-images;android-35;google_apis;x86_64'"
+                ;;
+            start)
+                avd="${1:-venom_device}"
+                echo -e "${CYAN}Starting emulator: $avd${NC}"
+                "$ANDROID_HOME/emulator/emulator" -avd "$avd" &
+                ;;
+        esac
+        ;;
+    
+    auth)
+        echo -e "${CYAN}=== Google OAuth Token Status ===${NC}"
+        config_dir="/home/pigo/.config/Google/AndroidStudio2025.3.4"
+        
+        # Check if there's an existing token
+        if [ -f "$config_dir/options/aiPluginSettings.xml" ]; then
+            echo "Studio config: ✅"
+        else
+            echo "Studio config: missing"
+        fi
+        
+        # Check for Google OAuth tokens
+        token_file=$(find /home/pigo -name "*.token" -path "*/google/*" 2>/dev/null | head -3)
+        if [ -n "$token_file" ]; then
+            echo "OAuth tokens found:"
+            echo "$token_file" | while read f; do echo "  $f"; done
+        else
+            echo "OAuth tokens: not cached locally"
+        fi
+        echo ""
+        echo -e "${YELLOW}To sign in: launch Android Studio → Tools → Gemini → Sign in${NC}"
+        echo "Then run: android-claw tunnel"
+        ;;
+    
+    provider)
+        echo -e "${CYAN}=== Pi Provider Config for AICode/Gemini ===${NC}"
+        echo ""
+        echo "Add this to Pi's models.json to use AICode as a provider:"
+        echo ""
+        cat <<'PROVIDER'
+{
+  "providers": {
+    "aicode": {
+      "name": "AICode",
+      "description": "Gemini via Android Studio AICode gRPC",
+      "type": "openai",
+      "apiBase": "https://aicode.googleapis.com/",
+      "apiKey": "google-oauth-token",
+      "models": {
+        "gemini-2.0-flash": {
+          "model": "models/gemini-2.0-flash",
+          "provider": "aicode"
+        },
+        "gemini-2.5-pro": {
+          "model": "models/gemini-2.5-pro",
+          "provider": "aicode"  
+        }
+      }
+    }
+  }
+}
+PROVIDER
+        echo ""
+        echo -e "${YELLOW}Note: AICode uses gRPC, not REST. A gRPC→REST proxy is needed.${NC}"
+        echo "The proper approach: create a gRPC-Web or grpc-gateway proxy"
+        ;;
+    
+    tunnel)
+        echo -e "${CYAN}=== Testing gRPC Connection ===${NC}"
+        echo "AICode: aicode.googleapis.com:443"
+        echo "AIDA:   aida.googleapis.com:443"
+        echo ""
+        echo "To test connectivity:"
+        echo "  nc -zv aicode.googleapis.com 443"
+        echo "  nc -zv aida.googleapis.com 443"
+        nc -zv aicode.googleapis.com 443 2>&1 || echo "⚠️  connection test failed"
+        echo ""
+        echo -e "${YELLOW}For full gRPC reflection: install grpcurl and run:${NC}"
+        echo "  grpcurl -insecure aicode.googleapis.com:443 list"
+        ;;
+    
+    help|--help|-h)
+        usage
+        ;;
+    
+    *)
+        echo -e "${RED}Unknown command: $cmd${NC}"
+        usage
+        exit 1
+        ;;
+esac

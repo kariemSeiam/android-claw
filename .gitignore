@@ -1,0 +1,45 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+dist/
+build/
+*.egg-info/
+*.egg
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+*.cover
+
+# Google proprietary — extracted bytecode and Studio JARs must not be distributed
+recon/*/classes/
+recon/aida-grpc/
+*.jar
+!plugin2/build/claw-plugin/*.jar
+
+# Auth tokens — never commit
+.env
+.env.*
+*.token
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Gradle build artifacts (inside plugin2)
+plugin2/build/
+plugin2/.gradle/
+
+# provider/ — old prototype scripts, superseded by src/claw/auth.py
+provider/
+
+# proto/aicode_pb2.py and proto/aicode_pb2_grpc.py are committed intentionally
+# so users don't need protoc to run the server
